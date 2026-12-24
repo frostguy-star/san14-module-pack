@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>친애 혐오 점수표 (쉬운 판)</title>
+<style>
+:root{color-scheme:light;--ink:#22262b;--sub:#5c646e;--line:#d9dde2;--like:#1d7a6c;--like-bg:#eaf4f1;--hate:#b23c2e;--hate-bg:#faeeeb}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.6 "Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;word-break:keep-all}
+main{max-width:920px;margin:0 auto;padding:36px 28px 32px}
+h1{font-size:30px;line-height:1.3;margin:0 0 6px}
+h2{font-size:20px;margin:0 0 4px}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:0}
+.sub{color:var(--sub)}
+.flow{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:26px;margin:24px 0 28px;padding:0}
+.flow li{position:relative;border-top:3px solid var(--ink);padding-top:10px}
+.flow li:not(:last-child)::after{content:"→";position:absolute;right:-22px;top:8px;color:var(--sub);font-size:18px}
+.flow b{display:block;font-size:17px}
+.flow span{color:var(--sub);font-size:15px;display:block;line-height:1.5}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.box{padding:20px 22px 22px;border-radius:8px}
+.like{background:var(--like-bg);--c:var(--like)}
+.hate{background:var(--hate-bg);--c:var(--hate)}
+.box h2,.box h3{color:var(--c)}
+table{width:100%;border-collapse:collapse}
+td{padding:3px 0;vertical-align:middle}
+.box td:nth-child(2){width:176px;padding-left:10px}
+.bar{display:block;height:12px;border-radius:2px;background:var(--c);width:calc(var(--n)*11px)}
+.sum{margin-top:20px;border:1px solid var(--line);border-radius:8px;padding:16px 22px}
+.sum p+p{margin-top:6px}
+.ex{margin-top:26px}
+.ex td{padding:9px 0;border-top:1px solid var(--line)}
+.ex td:last-child{text-align:right;font-weight:700;white-space:nowrap;padding-left:14px}
+.ok{color:var(--like)}.bad{color:var(--hate)}.no{color:var(--sub)}
+.foot{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:26px}
+.end{margin-top:26px;padding-top:12px;border-top:1px solid var(--line);color:var(--sub);font-size:15px}
+@media(max-width:680px){main{padding:24px 16px}h1{font-size:25px}.two,.foot{grid-template-columns:1fr}.flow{grid-template-columns:1fr;gap:16px}.flow li:not(:last-child)::after{content:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>친애와 혐오는 이렇게 생깁니다</h1>
+<p class="sub">게임 속 1월과 7월마다 한 번씩 정합니다. 점수가 높을수록 잘 이어지지만, 마지막은 운입니다.</p>
+
+<ol class="flow">
+<li><b>1. 점수 매기기</b><span>두 사람이 함께한 시간, 성격, 사연을 봅니다.</span></li>
+<li><b>2. 후보 고르기</b><span>점수가 기준을 넘은 두 사람만 남깁니다.</span></li>
+<li><b>3. 운으로 뽑기</b><span>점수가 높은 두 사람일수록 잘 뽑힙니다.</span></li>
+<li><b>4. 결과 창</b><span>누가 이어졌는지 알려 줍니다.</span></li>
+</ol>
+
+<p class="sub" style="margin-bottom:10px">막대가 길수록 점수가 큽니다.</p>
+<div class="two">
+<section class="box like">
+<h2>친애가 생기는 까닭</h2>
+<h3>① 얼마나 함께했나</h3>
+<table>
+<tr><td>같은 전장에서 싸움</td><td><i class="bar" style="--n:7.5"></i></td></tr>
+<tr><td>같은 도시에서 반년</td><td><i class="bar" style="--n:5"></i></td></tr>
+<tr><td>이웃 도시에서 반년</td><td><i class="bar" style="--n:2.5"></i></td></tr>
+</table>
+<h3>② 얼마나 잘 맞나</h3>
+<table>
+<tr><td>성격이 비슷함</td><td><i class="bar" style="--n:5"></i></td></tr>
+<tr><td>상성이 가까움</td><td><i class="bar" style="--n:3"></i></td></tr>
+<tr><td>나이, 주의, 성씨</td><td><i class="bar" style="--n:2.5"></i></td></tr>
+</table>
+<h3>③ 특별한 사연</h3>
+<table>
+<tr><td>다시 만난 옛 동료</td><td><i class="bar" style="--n:5"></i></td></tr>
+<tr><td>가족</td><td><i class="bar" style="--n:4"></i></td></tr>
+<tr><td>같은 사람을 친애함</td><td><i class="bar" style="--n:4"></i></td></tr>
+<tr><td>무장과 문관의 짝</td><td><i class="bar" style="--n:3"></i></td></tr>
+</table>
+</section>
+
+<section class="box hate">
+<h2>혐오가 생기는 까닭</h2>
+<h3>① 얼마나 부딪쳤나</h3>
+<table>
+<tr><td>전장에서 적으로 맞섬</td><td><i class="bar" style="--n:6"></i></td></tr>
+<tr><td>국경을 맞댄 도시에 있음</td><td><i class="bar" style="--n:4.5"></i></td></tr>
+<tr><td>같은 도시에서 반년</td><td><i class="bar" style="--n:4"></i></td></tr>
+</table>
+<h3>② 얼마나 안 맞나</h3>
+<table>
+<tr><td>성격이 어긋남</td><td><i class="bar" style="--n:5"></i></td></tr>
+<tr><td>상성이 멂</td><td><i class="bar" style="--n:3"></i></td></tr>
+<tr><td>주의가 반대</td><td><i class="bar" style="--n:1"></i></td></tr>
+</table>
+<h3>③ 쌓인 원한</h3>
+<table>
+<tr><td>삼각관계</td><td><i class="bar" style="--n:15"></i></td></tr>
+<tr><td>포로로 가둔 세력</td><td><i class="bar" style="--n:10"></i></td></tr>
+<tr><td>등 돌린 동료</td><td><i class="bar" style="--n:8"></i></td></tr>
+<tr><td>자리 경쟁, 적 라이벌</td><td><i class="bar" style="--n:6"></i></td></tr>
+</table>
+</section>
+</div>
+
+<div class="sum">
+<p><b>①과 ②가 둘 다 있어야 합니다.</b> 오래 함께 지내도 안 맞으면 친해지기 어렵고, 잘 맞아도 멀리 있으면 이어지기 어렵습니다. ③은 있으면 훨씬 유리해집니다.</p>
+<p><b>맺어 주고 싶은 두 사람이 있다면</b> 같은 도시에 두고 함께 출진시키세요. 아깝게 떨어지면 인연첩으로 한 번 더 도전할 수 있습니다.</p>
+</div>
+
+<section class="ex">
+<h2>이런 두 사람이면</h2>
+<table>
+<tr><td>같은 도시에서 반년을 지냈고 성격도 잘 맞는다</td><td class="ok">친애 후보</td></tr>
+<tr><td>함께 싸웠고 성격은 보통으로 맞는다</td><td class="ok">친애 후보</td></tr>
+<tr><td>성격은 잘 맞는데 멀리 떨어져 지낸다</td><td class="no">거의 안 생김</td></tr>
+<tr><td>적에게 갇혔고, 가둔 쪽 무장과 성격도 안 맞는다</td><td class="bad">혐오 후보</td></tr>
+<tr><td>같은 도시에 있고, 원한 없이 안 맞기만 한다</td><td class="no">거의 안 생김</td></tr>
+</table>
+</section>
+
+<div class="foot">
+<section>
+<h2>한 번에 몇 쌍?</h2>
+<p>무장이 40명인 세력은 2~3쌍, 100명이면 4~7쌍쯤입니다. 열에 아홉은 친애입니다.</p>
+</section>
+<section>
+<h2>친애가 끊길 때</h2>
+<p>상대 세력이 내 가족이나 아끼는 사람을 처형했을 때, 상대가 적에게 넘어갔을 때, 전장에서 적으로 자꾸 마주쳤을 때입니다. 모드가 만든 친애만 끊깁니다.</p>
+</section>
+</div>
+
+<p class="end">크게 추린 것이라 빠진 규칙이 있습니다. 정확한 숫자와 모든 규칙은 점수표.html에 있습니다.</p>
+</main>
+</body>
+</html>
