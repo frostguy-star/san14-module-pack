@@ -1,0 +1,26 @@
+// 파일에 적히는 이름과 버전. SELF_NAME은 만들기.py가 넣는다
+#pragma code_page(65001)
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS 0x40004
+FILETYPE 0x2
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041204B0"
+    BEGIN
+      VALUE "FileDescription", "게임성 개선 모듈팩 로더 (삼국지14 PK CE 비공식 유저 모드)"
+      VALUE "ProductName", "게임성 개선 모듈팩"
+      VALUE "FileVersion", "1.0"
+      VALUE "ProductVersion", "1.0"
+      VALUE "InternalName", "SAN14_ModulePack_loader"
+      VALUE "OriginalFilename", SELF_NAME
+      VALUE "Comments", "윈도우 파일이 아닙니다. 게임 폴더에서 모드를 켜는 파일입니다."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x412, 1200
+  END
+END

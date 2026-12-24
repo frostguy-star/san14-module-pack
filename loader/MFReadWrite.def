@@ -1,0 +1,9 @@
+LIBRARY MFReadWrite.dll
+EXPORTS
+DllCanUnloadNow=p_DllCanUnloadNow @1 PRIVATE
+DllGetClassObject=p_DllGetClassObject @2 PRIVATE
+MFCreateSinkWriterFromMediaSink=p_MFCreateSinkWriterFromMediaSink @3
+MFCreateSinkWriterFromURL=p_MFCreateSinkWriterFromURL @4
+MFCreateSourceReaderFromByteStream=p_MFCreateSourceReaderFromByteStream @5
+MFCreateSourceReaderFromMediaSource=p_MFCreateSourceReaderFromMediaSource @6
+MFCreateSourceReaderFromURL=p_MFCreateSourceReaderFromURL @7
