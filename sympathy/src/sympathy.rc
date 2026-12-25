@@ -1,8 +1,8 @@
 // 파일에 적히는 이름과 버전. 판 번호가 바뀌면 함께 고친다
 #pragma code_page(65001)
 1 VERSIONINFO
-FILEVERSION 0,57,0,0
-PRODUCTVERSION 0,57,0,0
+FILEVERSION 0,60,0,0
+PRODUCTVERSION 0,60,0,0
 FILEOS 0x40004
 FILETYPE 0x2
 BEGIN
@@ -12,8 +12,8 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "친애 혐오 모듈 (삼국지14 PK CE 비공식 유저 모드)"
       VALUE "ProductName", "게임성 개선 모듈팩"
-      VALUE "FileVersion", "0.57"
-      VALUE "ProductVersion", "0.57"
+      VALUE "FileVersion", "0.60"
+      VALUE "ProductVersion", "0.60"
       VALUE "InternalName", "SAN14_Sympathy"
       VALUE "OriginalFilename", "SAN14_Sympathy.dll"
       VALUE "LegalCopyright", "MIT License"

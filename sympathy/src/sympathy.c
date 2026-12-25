@@ -1,4 +1,4 @@
-// Sympathy 0.57 '친애 혐오': 1월과 7월마다 무장들의 새 친애·혐오를 정해 게임에 넣는 모드. 게임과 닿는 것은 이 파일뿐이다.
+// Sympathy 0.60 '친애 혐오': 1월과 7월마다 무장들의 새 친애·혐오를 정해 게임에 넣는 모드. 게임과 닿는 것은 이 파일뿐이다.
 // 게임 값을 바꾸는 일은 넷: 빈 칸에 친애·혐오 넣기(put_pair), 모드가 넣은 친애 끊기(cut_pairs), 인연첩으로 맺거나 혐오 지우기(use_card, use_peace), 새 게임 첫 턴에 비우기(fresh_start, 설정을 켰을 때만).
 //   실제로 쓰는 함수는 poke, put_cells, blank 셋뿐이고, 쓰기 전의 값을 확인하고 쓴 뒤에 되읽는다. 게임의 세이브 파일은 건드리지 않는다.
 // 소식은 게임의 기록 창에 한 줄씩 띄운다(send_news). 턴 기록(record_시드.bin)과 장부(ledger_시드.txt)는 게임 폴더\Sympathy\기록 에 둔다.
@@ -139,6 +139,7 @@ static char given[MAX_PICK];  // 뽑힌 쌍 중 이미 넣은 것
 static int auto_on = 1, auto_show = 1;  // 1월·7월에 자동으로 넣기 / 넣은 뒤 창 열기
 static int news_on, news_mine, news_ink = 1;  // 게임 기록 창에: 다른 세력 소식 / 우리 세력 것도 / 이름에 색
 static int speed_on;                 // 속도 재기
+static wchar_t race_last[100];         // 마지막으로 잰 결과. 창 맨 아래에 보여 줌
 static wchar_t wish[256]; static int wish_due;  // 시험 친애: 빠른 시험 때만, '자동'이거나 적은 두 사람을 모드가 넣은 친애로 / 넣을 차례
 static int wish_said, tested[6];     // '못 넣음'을 이미 알린 쌍(비트) / 게임을 켠 뒤 통과한 시험: 전장, 처형, 배신, 반기 처리, 소원, 결과 창
 static int cut_on = 1, field_need = 3;  // 친애 삭제 / 전장에서 이만큼의 반기를 마주치면 예고 (20점 이상 +2, 둘 다 정예 두 배, 0이면 예고 없이 바로)
@@ -173,7 +174,7 @@ static FILE *open_out(const wchar_t *file) {
 // 단계마다 바로 적고 닫는다: 게임이 튕겨도 어디까지 갔는지 남는다
 static void note(const char *fmt, ...) {
   SYSTEMTIME t; GetLocalTime(&t);
-  FILE *f = open_out(L"t53_log.txt");
+  FILE *f = open_out(L"t56_log.txt");
   if (!f) return;
   fprintf(f, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond);
   va_list v; va_start(v, fmt); vfprintf(f, fmt, v); va_end(v);
@@ -634,7 +635,8 @@ static const char ini_default[] =
   "시험 친애 =\r\n"
   "\r\n"
   "; 이 모드 때문에 게임이 느려지는지 재어 볼지 정합니다. (켬 또는 끔, 기본 끔)\r\n"
-  ";   켬: 전략 화면에서 1분쯤, 모드를 3초씩 켰다 쉬었다 하며 화면이 얼마나 부드러운지 잽니다. 결과는 기록 창에 한 줄로 나옵니다.\r\n"
+  ";   켬: 전략 화면에서 1분쯤, 모드를 3초씩 켰다 쉬었다 하며 화면이 얼마나 부드러운지 잽니다. 결과는 결과 창(Ctrl+R) 맨 아래와 기록 창에 나옵니다.\r\n"
+  ";     재는 동안에는 결과 창을 닫아 두세요. 열려 있는 동안은 재지 않습니다.\r\n"
   ";   끔: 재지 않습니다.\r\n"
   "속도 재기 = 끔\r\n";
 
@@ -816,6 +818,7 @@ static void load_config(void) {
   span = fast ? 9 : 18;
   if (fast) boost_names(want); else wish[0] = 0;
   if (*wish && (wcscmp(wish, old_wish) || span != old_span)) { wish_due = 1; wish_said = 0; memset(tested, 0, sizeof tested); }
+  if (!old_speed) race_last[0] = 0;  // 새로 켰으면 지난번 결과는 안 보여 줌
   if (speed_on && (!old_speed || race_done())) race_reset();  // 끝난 뒤 설정을 다시 저장하면 또 잼
   if (span != old_span) { period = LATEST; note("빠른 시험 %s: %d달마다 만듦", fast ? "켬" : "끔", span / 3); }
   if (memcmp(&old, &cfg, sizeof cfg) || memcmp(before, block_names, sizeof before)) stamp = 0;  // 규칙 설정이 바뀌면 다시 계산
@@ -1468,7 +1471,7 @@ static int put_pair(int i, int owner) { return put_link(&res.pick[i], owner, pic
 
 // 뽑힌 쌍 전체를 글 파일에도 남긴다 (밸런스를 나중에 볼 때 씀)
 static void save_pairs(void) {
-  FILE *f = open_out(L"t53_pairs.txt");
+  FILE *f = open_out(L"t56_pairs.txt");
   if (!f) return;
   char u[400]; wchar_t w[CELL], who[17];
   fprintf(f, "\r\n== %d년 %d월 %d일, 새로 뽑음 ==\r\n", year, month, day);
@@ -2411,6 +2414,7 @@ static void race_step(int64_t now, int rested, int still, double hz) {
   race_when = now_when;
   note("속도 재기 끝: 켬 %.2f, 쉼 %.2f fps. 우리 코드는 화면마다 평균 %.1f us. 바퀴별%s", sum[0], sum[1], us, u);
   _snwprintf(race_told, NEWS_LEN, L"[속도] 모드 켬 %.1f / 쉼 %.1f fps, 화면당 %.3fms", sum[0], sum[1], us / 1000); race_told[NEWS_LEN] = 0;
+  _snwprintf(race_last, 99, L"속도 재기 결과:  모드를 켰을 때 %.1f fps,  쉴 때 %.1f fps  (모드가 쓰는 시간은 화면마다 %.3fms)", sum[0], sum[1], us / 1000); race_last[99] = 0;
 }
 static void clock_frame(int64_t t0, int64_t t1, int rested, int still) {  // 매 화면 끝에. 턴이 바뀌면 로그에 한 줄
   static double hz; if (hz <= 0) { LARGE_INTEGER f; QueryPerformanceFrequency(&f); hz = (double)f.QuadPart; }
@@ -2724,6 +2728,7 @@ static void legend(void) {  // 단추 아래 설명글 넷. 자세력, 타세력
   x /= 2;
   for (int i = 0; i < 5; i++) { x += gap[i]; uint32_t c = i == 1 ? 0xFF3A2A : 0xAAA59C; left_at(x, BTN_Y + 73, 24, 18, c, c, s[i]); x += text_w(s[i], 18); }
 }
+#define C_LAP 0xE3D6B4
 static void chrome(int bar, int at) {  // 틀과 줄, 단추 밑 설명글. bar: 막대 조각 길이(0이면 막대 없음), at: 그 자리
   static const short knot[6][4] = { { 0, 0, 24, 2 }, { 0, 0, 2, 24 }, { 0, 22, 17, 2 }, { 15, 7, 2, 17 }, { 7, 7, 10, 2 }, { 7, 7, 2, 10 } };
   slab(0, 0, WIN_W, WIN_H, 0x4F4944, 0x403B37); slab(38, 38, WIN_W - 76, WIN_H - 76, 0x211E1C, 0x211E1C);
@@ -2733,6 +2738,9 @@ static void chrome(int bar, int at) {  // 틀과 줄, 단추 밑 설명글. bar:
   slab(60, LIST_Y - 14, WIN_W - 120, 2, 0xC9B27F, 0x94794A); slab(60, FOOT_Y, WIN_W - 120, 1, 0x94794A, 0x94794A); slab(60, BTN_Y + 66, WIN_W - 120, 1, 0x57503F, 0x57503F);
   if (bar) { slab(BAR_X, LIST_Y, 10, LIST_H, 0x14110F, 0x14110F); slab(BAR_X, LIST_Y + at, 10, bar, 0xBDA673, 0xBDA673); }
   legend();
+  if (!speed_on) return;  // '속도 재기'를 켰을 때만, 맨 아래 테두리 안에
+  if (race_last[0]) line_at(60, WIN_H - 34, WIN_W - 120, 28, 18, C_LAP, C_LAP, race_last);
+  else word(60, WIN_H - 34, WIN_W - 120, 28, 18, C_LAP, C_LAP, L"속도 재는 중 (%d/%d).  창을 닫고 전략 화면을 1분쯤 그대로 두면 여기에 결과가 나옵니다", race.lap, LAPS);
 }
 static int build_pane(void) {  // 늘어놓은 것을 한 창으로
   int made = 0, want = 0;
@@ -2946,8 +2954,9 @@ static int key_down(void) {
 }
 
 // 전략 화면을 그리는 스레드에서만 불린다. 창은 여기서만 만들고 지운다
+static int key_was;  // 단축키가 앞 화면에서도 눌려 있었나
 static void on_frame(BYTE *s, int before) {
-  static int was, wait, tick, cool, acc;
+  static int wait, tick, cool, acc, told;
   if (++tick >= 120) { tick = 0; load_config(); }
   int now = *(int *)(s + 0x470);
   int top = ((IsTop)(base + RVA_ISTOP))(s) != 0, usable = top && before == now && now != 0 && !(now >= 3 && now <= 6);
@@ -2955,9 +2964,12 @@ static void on_frame(BYTE *s, int before) {
   static int seen = -1, lines;  // 다른 창이 '맨 위'로 구별되는지 알아보는 기록
   if (due < 0) { seen = -1; lines = 0; }
   else if (seen != top * 100 + now && lines < 40) { seen = top * 100 + now; lines++; note("결과 창 기다리는 중: 맨 위 %d, 화면 상태 %d", top, now); }
-  int down = key_down(), pressed = down && !was;
-  was = down;
-  if (!usable) { if (pane) cut_off(); close_window("화면이 바뀜"); return; }
+  int down = key_down(), pressed = down && !key_was;
+  key_was = down;
+  if (!usable) {
+    if (pressed && !pane && told < 10) { told++; note("단축키: 전략 화면이 아니라 안 엶 (맨 위 %d, 화면 상태 %d)", top, now); }
+    if (pane) cut_off(); close_window("화면이 바뀜"); return;
+  }
   if (!pane || pending) { InterlockedExchange(&wheel, 0); InterlockedExchange(&grab, 0); acc = cool = 0; }  // 앞 화면에서 굴린 것이 새 화면을 넘기지 않게
   if (!pending) wait = 0;
   if (tick % 5 == 0) {
@@ -3038,7 +3050,7 @@ static uint64_t hook_frame(void *s, void *b, void *c, void *d) {
   int now = *(int *)((BYTE *)s + 0x470), still = now == before && now == 2 && !pane;
   int rest = speed_on && race.lap < LAPS && race.lap & 1 && still && !pending && due < 0 && !left && !check_half && !wish_due && !start_due && !ntold && !key_down();  // 쉬는 차례
   int64_t t0 = ticks();
-  busy = 1; if (!rest) on_frame(s, before); busy = 0;
+  busy = 1; if (rest) key_was = 0; else on_frame(s, before); busy = 0;  // 쉬는 차례는 단축키를 뗀 때뿐이니 떼었다고 적어 둠. 안 그러면 다음 누름을 놓침
   clock_frame(t0, ticks(), rest, still);
   return r;
 }
@@ -3098,7 +3110,7 @@ static DWORD WINAPI worker(LPVOID self) {
   base = (uintptr_t)GetModuleHandleW(NULL);
   IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
   unsigned size = nt->OptionalHeader.SizeOfImage, time = nt->FileHeader.TimeDateStamp;
-  note("Sympathy 0.57 켜짐");
+  note("Sympathy 0.60 켜짐");
   load_config();
   if (time != EXP_TIME || size != EXP_SIZE) { note("게임 판본이 달라 아무것도 안 함: %X %X", time, size); return 0; }
   if (twice()) { note("이 모드가 이미 켜져 있어 아무것도 안 함: SAN14_Sympathy.dll 이 두 곳에 있는지 볼 것"); return 0; }

@@ -1,4 +1,4 @@
-// Sympathy 규칙 계산 0.57 (게임을 모름. 무장 정보를 받아 '누가 누구와'를 돌려준다)
+// Sympathy 규칙 계산 0.60 (게임을 모름. 무장 정보를 받아 '누가 누구와'를 돌려준다)
 // 괄호 번호는 점수표(점수표.html)의 번호. 수치를 바꾸려면 여기의 이름 붙은 값을 고친다. 친애 끊기와 인연첩은 sympathy.c 의 cut_pairs, use_card, use_peace
 #include <math.h>
 #include <stdlib.h>
@@ -70,6 +70,7 @@ static const double MEET_NEAR[7] = { 0, 0.5, 1, 1.5, 1.5, 2, 2.5 };  // (2) 아�
 #define NOBODY_KNOWN 85    // 정치나 매력이 이 이상이면 무명 아님 (군주·도독도)
 #define MAX_CAND     200000
 static const double SAME_STEP[5] = { 0.9, 0.8, 0.7, 0.6, 0.5 };  // 한 세력의 한 반기에 같은 이름의 사연이 뽑힐 때마다 남은 같은 이름의 비중에 차례로 곱함(쌓임). 여섯 번째부터는 마지막 값
+#define TRIANGLE_WEIGHT 3  // (26) 혐오 추첨 비중의 배수. 0.59까지는 무조건 먼저 뽑혀 같은 쌍만 나왔음
 #define TRIANGLE_AGE 35    // (26) 그 이성과 이만큼 나이 차가 나면 삼각관계로 안 침
 #define WAR_MAX      10.0  // 전장 몫을 맞추려고 비중을 올리는 한도. 싸운 쌍이 한둘뿐이면 몫을 다 못 채움
 
@@ -522,16 +523,14 @@ static void run_faction(Result *r, Faction *fc, int mine, Cand *l, int nl, Cand 
       fc->helped = take_like(r, &l[k], &plenty, s);
     }
   }
-  // 혐오: 삼각관계를 먼저, 그다음 나머지
-  for (int step = 0; step < 2; step++) {
-    for (int i = 0; i < nh; i++) if (h[i].used != 1) h[i].used = step == 0 && h[i].reason != R_TRIANGLE ? 2 : 0;
-    while (any + own_only > 0) {
-      int k = draw(h, nh, s); if (k < 0) break;
-      h[k].used = 1;
-      if (h[k].cross && !any) continue;
-      if (!take_hate(r, &h[k])) continue;
-      if (!h[k].cross && own_only) own_only--; else any--;
-    }
+  // 혐오: 비중대로 하나씩
+  for (int i = 0; i < nh; i++) h[i].used = 0;
+  while (any + own_only > 0) {
+    int k = draw(h, nh, s); if (k < 0) break;
+    h[k].used = 1;
+    if (h[k].cross && !any) continue;
+    if (!take_hate(r, &h[k])) continue;
+    if (!h[k].cross && own_only) own_only--; else any--;
   }
 }
 
@@ -661,6 +660,7 @@ void rules_run(const Person *people, int n, const World *w, const Facts *h, cons
       c.from = (unsigned char)q.hate_from;
       c.reason = (unsigned char)q.hate_reason; c.score = (float)q.hate; c.pass = 1; c.weight = (float)(q.hate - q.hate_min + 6);
       c.meet = (float)q.hmeet; c.fit = (float)q.clash; c.story = (float)q.grudge;
+      if (q.hate_reason == R_TRIANGLE) c.weight *= TRIANGLE_WEIGHT;
       if (boosted(q.hate_reason)) c.weight *= BOOST_WEIGHT;
       hc[nh++] = c;
     }

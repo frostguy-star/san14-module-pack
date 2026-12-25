@@ -4,7 +4,7 @@
 창은 옆에 files 폴더가 있어야 열린다. Releases에서 받은 묶음의 exe와 바꿔 넣으면 된다"""
 import shutil, struct, subprocess, sys, tempfile, zlib
 from pathlib import Path
-VERSION = '1.0'
+VERSION = '1.1'
 APP = '게임성 개선 모듈팩'  # 이름에 버전 번호를 안 넣음: 새 버전을 받아도 바로가기가 그대로 되게
 WIN = Path(__file__).resolve().parent
 FX = Path('C:/Windows/Microsoft.NET/Framework64/v4.0.30319')
