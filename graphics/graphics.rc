@@ -1,0 +1,26 @@
+// 파일에 적히는 이름과 버전. 판 번호가 바뀌면 graphics.c의 VERSION과 함께 고친다
+#pragma code_page(65001)
+1 VERSIONINFO
+FILEVERSION 0,4,0,0
+PRODUCTVERSION 0,4,0,0
+FILEOS 0x40004
+FILETYPE 0x2
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "041204B0"
+    BEGIN
+      VALUE "FileDescription", "그래픽 조절 모듈 (삼국지14 PK CE 비공식 유저 모드)"
+      VALUE "ProductName", "게임성 개선 모듈팩"
+      VALUE "FileVersion", "0.4"
+      VALUE "ProductVersion", "0.4"
+      VALUE "InternalName", "SAN14_GraphicsTune"
+      VALUE "OriginalFilename", "SAN14_GraphicsTune.dll"
+      VALUE "Comments", "그래픽 단계는 그대로 두고 눈에 덜 띄는 효과만 줄입니다."
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x412, 1200
+  END
+END

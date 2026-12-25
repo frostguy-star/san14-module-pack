@@ -4,7 +4,8 @@
 창은 옆에 files 폴더가 있어야 열린다. Releases에서 받은 묶음의 exe와 바꿔 넣으면 된다"""
 import shutil, struct, subprocess, sys, tempfile, zlib
 from pathlib import Path
-VERSION = '1.1'
+VERSION = '1.3.1'
+FOUR = '.'.join((VERSION.split('.') + ['0'] * 3)[:4])  # 윈도우는 숫자 네 칸
 APP = '게임성 개선 모듈팩'  # 이름에 버전 번호를 안 넣음: 새 버전을 받아도 바로가기가 그대로 되게
 WIN = Path(__file__).resolve().parent
 FX = Path('C:/Windows/Microsoft.NET/Framework64/v4.0.30319')
@@ -43,7 +44,7 @@ def compile(out, sources, target='winexe', extra=()):
         shutil.copyfile(WIN / 'app.ico', ico)
         info.write_text(f'''using System.Reflection; using System.Runtime.Versioning;
 [assembly: AssemblyTitle("{APP} (삼국지14 PK CE 비공식 유저 모드 설치와 설정)")] [assembly: AssemblyProduct("{APP}")] [assembly: AssemblyCopyright("Copyright (c) 2026 echoes. MIT License")]
-[assembly: AssemblyVersion("{VERSION}.0.0")] [assembly: AssemblyFileVersion("{VERSION}.0.0")] [assembly: AssemblyInformationalVersion("{VERSION}")] [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]''', 'utf-8')
+[assembly: AssemblyVersion("{FOUR}")] [assembly: AssemblyFileVersion("{FOUR}")] [assembly: AssemblyInformationalVersion("{VERSION}")] [assembly: TargetFramework(".NETFramework,Version=v4.7.2")]''', 'utf-8')
         r = subprocess.run(['dotnet', str(csc), '/nologo', '/noconfig', '/nostdlib', '/deterministic', '/optimize', '/langversion:12', '/utf8output', f'/pathmap:{WIN}=.,{d}=.', f'/target:{target}', f'/out:{out}',
                             f'/win32icon:{ico}', f'/win32manifest:{WIN / "app.manifest"}', *(f'/r:{FX / (x + ".dll")}' for x in REFS), *extra, str(info), *map(str, sources)], capture_output=True, text=True, encoding='utf-8')
     if r.stdout.strip(): print(r.stdout.strip())

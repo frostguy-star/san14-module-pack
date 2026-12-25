@@ -1,4 +1,4 @@
-// Sympathy 규칙 계산 0.60 (게임을 모름. 무장 정보를 받아 '누가 누구와'를 돌려준다)
+// Sympathy 규칙 계산 0.62 (게임을 모름. 무장 정보를 받아 '누가 누구와'를 돌려준다)
 // 괄호 번호는 점수표(점수표.html)의 번호. 수치를 바꾸려면 여기의 이름 붙은 값을 고친다. 친애 끊기와 인연첩은 sympathy.c 의 cut_pairs, use_card, use_peace
 #include <math.h>
 #include <stdlib.h>

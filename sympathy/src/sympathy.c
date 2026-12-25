@@ -1,4 +1,4 @@
-// Sympathy 0.60 '친애 혐오': 1월과 7월마다 무장들의 새 친애·혐오를 정해 게임에 넣는 모드. 게임과 닿는 것은 이 파일뿐이다.
+// Sympathy 0.62 '친애 혐오': 1월과 7월마다 무장들의 새 친애·혐오를 정해 게임에 넣는 모드. 게임과 닿는 것은 이 파일뿐이다.
 // 게임 값을 바꾸는 일은 넷: 빈 칸에 친애·혐오 넣기(put_pair), 모드가 넣은 친애 끊기(cut_pairs), 인연첩으로 맺거나 혐오 지우기(use_card, use_peace), 새 게임 첫 턴에 비우기(fresh_start, 설정을 켰을 때만).
 //   실제로 쓰는 함수는 poke, put_cells, blank 셋뿐이고, 쓰기 전의 값을 확인하고 쓴 뒤에 되읽는다. 게임의 세이브 파일은 건드리지 않는다.
 // 소식은 게임의 기록 창에 한 줄씩 띄운다(send_news). 턴 기록(record_시드.bin)과 장부(ledger_시드.txt)는 게임 폴더\Sympathy\기록 에 둔다.
@@ -33,6 +33,7 @@
 #define RVA_ALIGN    0x933590u   // (노드, 3 왼쪽 / 4 가운데 / 5 오른쪽, 세로 가운데)
 #define RVA_COLOR    0x931710u   // (노드, 색 표 번호) 글자는 글자색, 그림은 물들이기
 #define RVA_TEXT     0x9333C0u   // (노드, 글)
+#define RVA_MEASURE  0xAD78B0u   // (글꼴 묶음, 폭과 높이를 받을 곳, 글, 글꼴 번호, 가로 배율, 세로 배율, 자간, 줄 사이): 재기만 함. RVA_FONT 도 속에서 이것으로 빈칸 하나를 재어, 빈칸이 글씨 크기의 절반이 되게 배율을 정함
 // 아래는 창 꾸미기 부품 (인수까지 디컴파일로 확인)
 #define RVA_FILL     0x92DAC0u   // (창+0x130, 설명서, 수, 창): RVA_BUILD 의 뒤 절반. 설명서 없이 RVA_BUILD 를 부르면 앞 절반(빈 창)만 함
 #define RVA_INK      0x931530u   // (노드, 색 12개): 네 모서리 색(왼위, 오른위, 왼아래, 오른아래) + 글자 테두리 + 그림자. 색은 0xAABBGGRR 이고 선형값(hue 가 바꿔 줌). 그림에는 곱해짐
@@ -70,6 +71,7 @@ typedef uint64_t (*Build)(void *, int, int, int, int, void *, const Desc *, int)
 typedef void *(*Control)(void *, int);
 typedef void (*OnClick)(void *, int, Fn *);
 typedef void *(*App)(void);
+typedef int *(*Measure)(void *, int *, const wchar_t *, int, float, float, int, int);
 typedef uint64_t (*News)(void *, int kind, int corps, int hex, int, int day, const wchar_t *, const wchar_t *, int face, int, int, int, int);
 
 enum { A_NONE, A_OLDER, A_NEWER, A_CLOSE, A_OURS, A_OTHERS, A_CARD, A_AGAIN, A_PEACE, A_PICK = 20 };  // A_CARD 까지는 단추 순서와 같아야 함. A_AGAIN = 같은 것을 다시 엶, A_PEACE = 인연첩의 친애 맺기와 혐오 지우기를 오감, A_PICK + 줄 = 인연첩 도전
@@ -115,7 +117,7 @@ static uint8_t raw[MAX_PEOPLE * REC];
 static Person people[MAX_PEOPLE];
 static Result res;
 static uint64_t stamp;
-static int title_size = 32, head_size = 32, body_size = 28, look = 3;  // look: 3 먹과 금(지금 창), 0 옛 모양(지금 창을 못 그릴 때의 비상용)
+static int title_size = 32, head_size = 32, body_size = 28, foot_size = 18, look = 3;  // look: 3 먹과 금(지금 창), 0 옛 모양(지금 창을 못 그릴 때의 비상용)
 static int preview_on;  // 설정 '다시 뽑기 화면': 단축키가 오늘 뽑는다면 나올 결과를 엶 (시험용)
 static int show_score, all_test;  // 창의 이유 뒤에 점수를 붙임(배포판 기본은 끔) / '한꺼번에 시험'
 static BYTE is_head[ROWS * 2];  // 세력 이름 줄
@@ -174,7 +176,7 @@ static FILE *open_out(const wchar_t *file) {
 // 단계마다 바로 적고 닫는다: 게임이 튕겨도 어디까지 갔는지 남는다
 static void note(const char *fmt, ...) {
   SYSTEMTIME t; GetLocalTime(&t);
-  FILE *f = open_out(L"t56_log.txt");
+  FILE *f = open_out(L"t58_log.txt");
   if (!f) return;
   fprintf(f, "[%02d:%02d:%02d] ", t.wHour, t.wMinute, t.wSecond);
   va_list v; va_start(v, fmt); vfprintf(f, fmt, v); va_end(v);
@@ -578,6 +580,10 @@ static const char ini_default[] =
   ";   너무 키우면 글이 서로 겹칠 수 있습니다.\r\n"
   "본문 글씨 크기 = 28\r\n"
   "\r\n"
+  "; 결과 창 맨 아래에 있는 설명글('파란 이름 정예', '마우스 휠: 쪽 넘김')의 글씨 크기입니다. (16~24, 기본 18)\r\n"
+  ";   인연첩 화면의 아래쪽 설명글도 같은 만큼 커지고 작아집니다. 한 줄에 다 안 들어가면 저절로 조금 줄어듭니다.\r\n"
+  "아래 설명글 글씨 크기 = 18\r\n"
+  "\r\n"
   "; 결과 창의 사연 옆에 점수를 함께 보여 줄지 정합니다. (켬 또는 끔, 기본 끔)\r\n"
   ";   점수가 높을수록 친애는 더 잘 어울리는 사이, 혐오는 원한이 더 큰 사이입니다.\r\n"
   ";   켬: (문무 짝 17.5)처럼 나옵니다.\r\n"
@@ -729,7 +735,7 @@ static void load_config(void) {
   Config old = cfg; cfg = config_default; int old_start = start_mode * 2 + start_tribe; start_mode = start_tribe = 0; empty_like = 7; quick_like = 2; quick_like_end = 0.5; quick_from = 1; quick_hate = 4; quick_hate_end = 1;
   int old_span = span, old_speed = speed_on; wchar_t want[256] = L"", old_wish[256]; fast = speed_on = 0; wcscpy(old_wish, wish); wish[0] = 0; calm_sec = 1;
   static wchar_t before[2][1024]; memcpy(before, block_names, sizeof before);
-  title_size = 32; head_size = 32; body_size = 28; look = 3; card_give = 1; card_max = 3; card_rows = ROWS; card_odds[0] = 1; card_odds[1] = 0.9; card_odds[2] = 0.78; card_odds[3] = 0.66; preview_on = show_score = all_test = 0; auto_on = auto_show = news_ink = cut_on = 1; news_on = news_mine = 0; field_need = 3; cut_slain = 1; cut_left = 0.5; cut_field = 0.33; far_on = 0; far_years = 5; cut_far = 0.5; block_names[0][0] = block_names[1][0] = 0;
+  title_size = 32; head_size = 32; body_size = 28; foot_size = 18; look = 3; card_give = 1; card_max = 3; card_rows = ROWS; card_odds[0] = 1; card_odds[1] = 0.9; card_odds[2] = 0.78; card_odds[3] = 0.66; preview_on = show_score = all_test = 0; auto_on = auto_show = news_ink = cut_on = 1; news_on = news_mine = 0; field_need = 3; cut_slain = 1; cut_left = 0.5; cut_field = 0.33; far_on = 0; far_years = 5; cut_far = 0.5; block_names[0][0] = block_names[1][0] = 0;
   for (wchar_t *line = w, *next; line; line = next) {
     next = wcschr(line, L'\n'); if (next) *next++ = 0;
     if (*line == 0xFEFF) line++;
@@ -743,6 +749,7 @@ static void load_config(void) {
     set_num(name, L"제목글씨크기", v, 16, 48, 1, NULL, &title_size);
     set_num(name, L"세력이름글씨크기", v, 16, 48, 1, NULL, &head_size);
     set_num(name, L"본문글씨크기", v, 16, 48, 1, NULL, &body_size);
+    set_num(name, L"아래설명글글씨크기", v, 16, 24, 1, NULL, &foot_size);
     set_num(name, L"창모양", v, 0, 3, 1, NULL, &look);
     set_flag(name, L"점수보이기", v, &show_score);
     set_flag(name, L"한꺼번에시험", v, &all_test);
@@ -912,17 +919,29 @@ static void read_world(uintptr_t root, const int *of) {
   }
   if (cities != told_city || forces != told_force) note("맞닿은 도시 %d/51곳, 우호도 %d/%d세력 읽음", told_city = cities, told_force = forces, alive);
 }
+// 무장 수를 늘리는 다른 모드가 있으면 표가 길어진다. 앞의 칸들이 그대로일 때만 그 칸들을 다루고, 늘어난 칸은 읽지도 쓰지도 않는다
+// 그대로인지: 칸마다 맨 앞에 있는 표시(무장 자료의 함수표 주소)가 첫 칸부터 마지막 칸까지 모두 같은가
+static int rows_fit(uintptr_t table, uint32_t len) {
+  if (len == MAX_PEOPLE) return 1;
+  if (len < MAX_PEOPLE || len > 20000) return 0;
+  uint64_t first, now; memcpy(&first, raw, 8);
+  if (!first) return 0;
+  for (int i = 1; i < MAX_PEOPLE; i++) { memcpy(&now, raw + i * REC, 8); if (now != first) return 0; }
+  return rd(table + (uintptr_t)(len - 1) * REC, &now, 8) && now == first;
+}
 static int cannot_read;  // 0 읽음, 1 자료 준비 전, 2 무장표가 다름. 화면마다 다시 해 보므로 로그에는 바뀔 때만 적음
 static int read_game(uint64_t *hash) {
   uintptr_t root = rq(base + RVA_ROOT);
   if (root < 0x10000 || (root & 7)) { if (cannot_read != 1) note("자료 준비 전"); cannot_read = 1; return 0; }
   uintptr_t table = rq(root + OFF_PEOPLE), g = rq(root + OFF_GAME);
   uint32_t len = 0; uint8_t d[8];
-  if (!table || !g || !rd(table - 8, &len, 4) || len != MAX_PEOPLE || !rd(g + 0x34, d, 8) || !rd(table, raw, sizeof raw)) {
-    if (cannot_read != 2) note("무장표를 못 읽음 (길이 %u): 읽힐 때까지 아무것도 안 함", len);
+  if (!table || !g || !rd(table - 8, &len, 4) || len < MAX_PEOPLE || !rd(g + 0x34, d, 8) || !rd(table, raw, sizeof raw) || !rows_fit(table, len)) {
+    if (cannot_read != 2) note("무장표를 못 읽음 (길이 %u, 아는 길이 %d): 읽힐 때까지 아무것도 안 함", len, MAX_PEOPLE);
     cannot_read = 2; return 0;
   }
   cannot_read = 0;
+  static uint32_t told_len = MAX_PEOPLE;
+  if (told_len != len) { told_len = len; note("무장표 길이 %u: 다른 모드가 늘린 것으로 보고 앞의 %d칸만 다룸", len, MAX_PEOPLE); }
   year = d[0] | d[1] << 8; month = d[2]; day = d[3];
   player = d[6] < MAX_FACTION ? d[6] : -1;
   int *of = corps_of;
@@ -1471,7 +1490,7 @@ static int put_pair(int i, int owner) { return put_link(&res.pick[i], owner, pic
 
 // 뽑힌 쌍 전체를 글 파일에도 남긴다 (밸런스를 나중에 볼 때 씀)
 static void save_pairs(void) {
-  FILE *f = open_out(L"t56_pairs.txt");
+  FILE *f = open_out(L"t58_pairs.txt");
   if (!f) return;
   char u[400]; wchar_t w[CELL], who[17];
   fprintf(f, "\r\n== %d년 %d월 %d일, 새로 뽑음 ==\r\n", year, month, day);
@@ -2567,12 +2586,17 @@ static void on_click(void *c, int act) {
 
 static int style_ok(void);
 static int open_styled(void);
+static void read_face(void);
 static void open_window(int reroll) {
   if (pane) return;
   if (look == 3 && !style_ok()) { look = 0; note("새 창 모양의 재료가 예상과 달라 옛 모양으로 엶"); }
   uint64_t h;
-  if (period == PREVIEW) prepare(reroll); else if (!read_game(&h)) return;
-  read_book(); mark_people(); find_rulers(); find_cards(); find_foes();
+  if (!read_game(&h)) {  // 빈 창을 열지 않고, 까닭은 로그에
+    static int told; if (told < 10) { told++; note("창을 안 엶: %s", cannot_read == 1 ? "게임 자료가 아직 준비 안 됨" : "무장표를 못 읽음"); }
+    return;
+  }
+  if (period == PREVIEW) prepare(reroll);
+  read_book(); mark_people(); find_rulers(); find_cards(); find_foes(); read_face();
   if (period == LATEST) { period = seek_period(1 << 28, -1); if (period < 0) period = 0; }  // 발표가 아직 없으면 0: 첫 발표가 언제인지 알림
   if (look != 3 || !card_give) card_view = 0;
   fill();
@@ -2708,25 +2732,52 @@ static void frame_of(int m, int t, uint32_t a, uint32_t b) {
   slab(m, m, WIN_W - m * 2, t, a, a); slab(m, WIN_H - m - t, WIN_W - m * 2, t, b, b);
   slab(m, m, t, WIN_H - m * 2, a, b); slab(WIN_W - m - t, m, t, WIN_H - m * 2, a, b);
 }
-static int text_w(const wchar_t *s, int size) {  // 게임 글꼴의 글 폭. 0.39 사진 네 장에서 잼: 한글 84%, 빈칸 50%, 숫자와 괄호 44%, 가운뎃점과 화살표 100%. 색 코드는 폭이 없음
+// 글 폭: 글씨 크기의 몇 %인지. 글꼴마다 달라서(0.61까지는 한 글꼴의 값만 알아, 한글이 넓은 글꼴에서 제목이 두 줄로 꺾였다) 창을 열 때 이 게임의 글꼴로 잰다
+enum { F_HAN, F_GAP, F_DIGIT, F_SIGN };  // 한글, 빈칸, 숫자와 괄호, 가운뎃점과 화살표
+static const int face_known[4] = { 84, 50, 44, 100 };  // 0.39 사진 네 장에서 잰 값. 창의 자리는 이 폭으로 다듬었음
+static int face[4] = { 84, 50, 44, 100 };
+static int in_game(uintptr_t a) { return a >= base && a < base + EXP_SIZE; }
+static void *font_set(void) {  // 게임이 글씨 크기를 정할 때(RVA_FONT) 글꼴을 찾는 길을 그대로 따라감. 하나라도 이상하면 0
+  uintptr_t o = rq(rq((uintptr_t)((App)(base + RVA_APP))() + 0x210) + 0x50), table = o ? rq(o) : 0, get = in_game(table) ? rq(table + 0x100) : 0;
+  uintptr_t at = in_game(get) ? (uintptr_t)((void *(*)(uintptr_t, int))get)(o, 0) : 0, font = at ? rq(at + 0x228) : 0;
+  return font && rq(rq(font + 0x100) + 0x18) ? (void *)font : NULL;
+}
+static void read_face(void) {
+  static const wchar_t *const sample[4] = { L"가을혐휘", L" ", L"0123456789", L"\u00B7\u2192\u2190\u2194" }; static int told[4] = { -1 };
+  int w[4] = { 0 }, got[4] = { 0 }, near_ = 1; void *font = font_set();
+  for (int k = 0; font && k < 4; k++) for (const wchar_t *s = sample[k]; *s; s++) {  // 가장 넓은 글자
+    wchar_t one[2] = { *s, 0 }; int box[2] = { 0, 0 };
+    ((Measure)(base + RVA_MEASURE))(font, box, one, 0, 1.0f, 1.0f, 0, 0); if (box[0] > w[k]) w[k] = box[0];
+  }
+  for (int k = 0; k < 4 && w[F_GAP] > 0 && w[F_GAP] < 1000; k++) { got[k] = (w[k] * 50 + w[F_GAP] / 2) / w[F_GAP]; if (abs(got[k] - face_known[k]) > 4) near_ = 0; }
+  int sane = got[F_HAN] >= 50 && got[F_HAN] <= 130 && got[F_DIGIT] >= 25 && got[F_DIGIT] <= 100 && got[F_SIGN] >= 25 && got[F_SIGN] <= 200;
+  memcpy(face, sane && !near_ ? got : face_known, sizeof face);  // 아는 글꼴과 거의 같으면 자리가 한 칸도 안 달라지게 아는 값 그대로
+  if (!memcmp(told, got, sizeof got)) return;
+  memcpy(told, got, sizeof told);
+  static int lines; if (lines++ < 10) note(sane ? "글꼴 폭: 한글 %d%%, 숫자 %d%%, 화살표 %d%% (%s)" : "글꼴 폭을 못 잼: 한글 %d, 숫자 %d, 화살표 %d (%s)", got[F_HAN], got[F_DIGIT], got[F_SIGN], sane && !near_ ? "이 폭에 맞춰 놓음" : "아는 폭 그대로 씀");
+}
+static int text_w(const wchar_t *s, int size) {  // 이 게임 글꼴의 글 폭. 색 코드는 폭이 없음
   int w = 0;
   for (; *s; s++) {
     if (*s == L'^' && !wcsncmp(s, L"^07~", 4)) { s += 4; while (*s && *s != L'~') s++; if (!*s) break; }
     else if (*s == L'^' && s[1] && s[2]) s += 2;
-    else w += *s == 0xB7 || (*s >= 0x2190 && *s < 0x2200) ? 100 : *s >= 0x1100 ? 84 : *s == L' ' ? 50 : 44;
+    else w += face[*s == 0xB7 || (*s >= 0x2190 && *s < 0x2200) ? F_SIGN : *s >= 0x1100 ? F_HAN : *s == L' ' ? F_GAP : F_DIGIT];
   }
   return (w * size + 99) / 100;
 }
-static Dress *left_at(int x, int y, int h, int size, uint32_t top, uint32_t bottom, const wchar_t *s) {  // 왼쪽 맞춤 글. 게임은 글이 칸보다 10칸쯤 짧아도 두 줄로 꺾으므로(0.40 사진) 넉넉히 넓힌 칸
-  int w = text_w(s, size) + 40; Dress *d = line_at(x, y, x + w > WIN_W ? WIN_W - x : w, h, size, top, bottom, s); d->align = 3; return d;
+#define WIDER(n) (face[F_HAN] > face_known[F_HAN] ? (face[F_HAN] - face_known[F_HAN]) * (n) / 100 : 0)  // 한글이 아는 글꼴보다 넓을 때 더 둘 자리. n: 글자 수 x 글씨 크기
+static int one_line(const wchar_t *s, int size, int room_) { while (size > 12 && text_w(s, size) + 18 > room_) size--; return size; }  // 한 줄에 들어가는 글씨 크기. 게임은 글이 칸보다 10칸쯤 짧아도 두 줄로 꺾는다(0.40 사진)
+static Dress *left_at(int x, int y, int h, int size, uint32_t top, uint32_t bottom, const wchar_t *s, int end) {  // 왼쪽 맞춤 글. 칸은 넉넉히, 적어도 end 까지: 폭을 잘못 알아도 안 꺾이게
+  int w = text_w(s, size) + 40; if (x + w < end) w = end - x;
+  Dress *d = line_at(x, y, x + w > WIN_W ? WIN_W - x : w, h, size, top, bottom, s); d->align = 3; return d;
 }
 #define LEGEND_GAP 62  // 설명글 넷 사이의 틈
 static void legend(void) {  // 단추 아래 설명글 넷. 자세력, 타세력, 인연첩 어디서나 같은 글을 같은 자리에. 색은 목록의 이름과 똑같이 하려고 토막마다 칸을 나눔
   const wchar_t *s[5] = { BLUE L"파란 이름^00 정예 (친애 몫을 더 많이 차지)", L"빨간 줄", L"혐오", show_score ? L"(이유와 점수)" : L"(이유)", L"마우스 휠: 쪽 넘김" };
-  static const char gap[5] = { 0, LEGEND_GAP, 8, LEGEND_GAP, LEGEND_GAP }; int x = WIN_W;
-  for (int i = 0; i < 5; i++) x -= gap[i] + text_w(s[i], 18);
+  static const char gap[5] = { 0, LEGEND_GAP, 8, LEGEND_GAP, LEGEND_GAP }; int x, size = foot_size + 1;
+  do { size--; x = WIN_W; for (int i = 0; i < 5; i++) x -= gap[i] + text_w(s[i], size); } while (x < 120 && size > 12);  // 한 줄에 다 들어갈 때까지 줄임
   x /= 2;
-  for (int i = 0; i < 5; i++) { x += gap[i]; uint32_t c = i == 1 ? 0xFF3A2A : 0xAAA59C; left_at(x, BTN_Y + 73, 24, 18, c, c, s[i]); x += text_w(s[i], 18); }
+  for (int i = 0; i < 5; i++) { x += gap[i]; uint32_t c = i == 1 ? 0xFF3A2A : 0xAAA59C; left_at(x, BTN_Y + 85 - (size + 6) / 2, size + 6, size, c, c, s[i], WIN_W - 60); x += text_w(s[i], size); }
 }
 #define C_LAP 0xE3D6B4
 static void chrome(int bar, int at) {  // 틀과 줄, 단추 밑 설명글. bar: 막대 조각 길이(0이면 막대 없음), at: 그 자리
@@ -2739,7 +2790,7 @@ static void chrome(int bar, int at) {  // 틀과 줄, 단추 밑 설명글. bar:
   if (bar) { slab(BAR_X, LIST_Y, 10, LIST_H, 0x14110F, 0x14110F); slab(BAR_X, LIST_Y + at, 10, bar, 0xBDA673, 0xBDA673); }
   legend();
   if (!speed_on) return;  // '속도 재기'를 켰을 때만, 맨 아래 테두리 안에
-  if (race_last[0]) line_at(60, WIN_H - 34, WIN_W - 120, 28, 18, C_LAP, C_LAP, race_last);
+  if (race_last[0]) line_at(60, WIN_H - 34, WIN_W - 120, 28, one_line(race_last, 18, WIN_W - 120), C_LAP, C_LAP, race_last);
   else word(60, WIN_H - 34, WIN_W - 120, 28, 18, C_LAP, C_LAP, L"속도 재는 중 (%d/%d).  창을 닫고 전략 화면을 1분쯤 그대로 두면 여기에 결과가 나옵니다", race.lap, LAPS);
 }
 static int build_pane(void) {  // 늘어놓은 것을 한 창으로
@@ -2794,20 +2845,22 @@ static int build_pane(void) {  // 늘어놓은 것을 한 창으로
 #define HEAD_X (WIN_W / 2 - 157)  // 세력 이름 줄이 시작하는 자리: 보통 길이의 이름이 창 가운데쯤
 #define NAME_X 148  // 왼쪽 열의 앞 이름이 시작하는 자리. 그 왼쪽은 [예고]나 [유비군] 같은 꼬리표
 #define PITCH 530  // 오른쪽 열은 이만큼 오른쪽
-#define TAG_W 80  // 꼬리표가 차지하는 폭
+#define TAG_W (80 + WIDER(120))  // 꼬리표가 차지하는 폭
 #define C_SAND 0xCAC0A6  // 세력 꼬리표: 테두리의 금색에 가까운 차분한 베이지
 typedef struct { int a, b; } Cols;  // 앞 이름 칸과 뒷이름 칸의 폭
 #define ARROW_W(size) ((size) * 29 / 14)  // 화살표 한 글자와 그 뒤의 틈(한 글자만큼. 세 글자 이름과 화살표 사이와 같게)
+#define WHY_GAP 6  // 뒷이름 칸과 사연 사이
+#define WHY_LEAST 16  // 사연 글씨는 이보다 작게 안 줄임
 static Cols columns(const Cell *c, int n, int size) {  // 뒷이름 칸은 네 글자까지. 앞 이름 칸은 거기서 빈칸 하나를 뺀 만큼: 두 글자 이름과 화살표 사이가 화살표와 뒷이름 사이와 비슷해진다
-  int least = size * 84 / 25 + 6; Cols w = { least - size * 4 / 7, least };
+  int least = size * face[F_HAN] * 4 / 100 + 6; Cols w = { least - size * 4 / 7, least };
   for (int i = 0; i < n; i++) { int a = text_w(c[i].a, size * 6 / 7) + 2, b = text_w(c[i].b, size) + 6; if (a > w.a) w.a = a; if (b > w.b) w.b = b; }
   if (w.a > 190) w.a = 190;
   if (w.b > 190) w.b = 190;
   return w;
 }
 static void put_why(int x, int y, int h, int end, int size, const wchar_t *s) {  // 자리가 모자라면 글씨를 줄여서라도 다 보이게
-  while (size > 16 && text_w(s, size) > end - x) size--;
-  left_at(x, y, h, size, C_GREY, C_GREY, s);
+  while (size > WHY_LEAST && text_w(s, size) > end - x) size--;
+  left_at(x, y, h, size, C_GREY, C_GREY, s, end);
 }
 static int put_names(int x, int y, int h, int end, const Cell *c, Cols w, int size) {  // 앞 이름, 화살표, 뒷이름을 저마다의 자리에. 칸은 끝(end)까지 넓게: 색 코드가 든 글의 폭을 게임이 크게 재도 안 잘리게. 돌려주는 값은 뒷이름 칸의 끝
   uint32_t k = c->red ? C_RED : C_WHITE; int b = x + w.a + ARROW_W(size);
@@ -2817,7 +2870,7 @@ static int put_names(int x, int y, int h, int end, const Cell *c, Cols w, int si
   line_at(b, y, end - b, h, size, k, k, c->b)->align = 3;
   return b + w.b;
 }
-static void put_cell(int x, int y, int end, const Cell *c, Cols w) {  // x: 앞 이름이 시작하는 자리. 그 왼쪽에 꼬리표를 위아래로: [예고], 앞사람의 세력, 뒷사람의 세력
+static void put_cell(int x, int y, int end, const Cell *c, Cols w, int size) {  // x: 앞 이름이 시작하는 자리. 그 왼쪽에 꼬리표를 위아래로: [예고], 앞사람의 세력, 뒷사람의 세력
   const wchar_t *t[3]; int n = 0;
   if (c->tag[0]) t[n++] = c->tag;
   for (int i = 0; i < 2; i++) if (c->camp[i][0]) t[n++] = c->camp[i];
@@ -2826,7 +2879,7 @@ static void put_cell(int x, int y, int end, const Cell *c, Cols w) {  // x: 앞 
     int z = n > 2 ? 16 : 18; uint32_t k = t[i] == c->tag ? C_GREY : C_SAND; while (z > 11 && text_w(t[i], z) > 100) z--;  // 다섯 글자가 넘는 세력 이름은 작게
     line_at(x - 128, top + i * step + step / 2 - 14, 120, 28, z, k, k, t[i])->align = 5;
   }
-  put_why(put_names(x, y, 50, end, c, w, body_size) + 6, y, 50, end, body_size - 4, c->why);
+  put_why(put_names(x, y, 50, end, c, w, size) + WHY_GAP, y, 50, end, size < body_size && size - 4 < WHY_LEAST ? WHY_LEAST : size - 4, c->why);
 }
 static void scroll_line(int y) {  // 세력이 바뀌는 자리: 가운데 회(回)자, 양옆으로 번개무늬 둘씩과 창 끝까지 가는 금줄
   static const signed char eye[5][4] = { { 0, 0, 20, 2 }, { 0, 18, 20, 2 }, { 0, 0, 2, 20 }, { 18, 0, 2, 20 }, { 7, 7, 6, 6 } },
@@ -2841,16 +2894,25 @@ static void scroll_line(int y) {  // 세력이 바뀌는 자리: 가운데 회(�
     #undef SIDE
   }
 }
+static int cell_x(int i) { return NAME_X + (i & 1) * PITCH; }
+static int cell_end(int i) { return i & 1 ? WIN_W - 60 : cell_x(i) + PITCH - (trio[i + 1].tag[0] || trio[i + 1].camp[0][0] || trio[i + 1].camp[1][0] ? TAG_W : 8); }
+static int page_size(void) {  // 이 쪽의 본문 글씨: 가장 긴 사연도 제자리에 들어가는 가장 큰 크기. 한글이 넓은 글꼴이거나 본문 글씨를 크게 정했을 때만 줄어듦
+  for (int size = body_size;; size--) {
+    Cols w = columns(trio, ROWS * 2, size); int ok = 1;
+    for (int i = 0; i < ROWS * 2; i++) if (trio[i].a[0] && cell_x(i) + w.a + ARROW_W(size) + w.b + WHY_GAP + text_w(trio[i].why, WHY_LEAST) > cell_end(i)) ok = 0;
+    if (ok || size <= 18) return size;
+  }
+}
 static void page_real(void) {  // 진짜 창: fill 이 채운 글과 단추를 시안의 자리에
-  Cols w = columns(trio, ROWS * 2, body_size);
+  int size = page_size(); Cols w = columns(trio, ROWS * 2, size);
   chrome(bar_len(), bar_at(page));
   int ts = title_size, at = TITLE_X + text_w(title_mark, title_size + MARK_UP) + MARK_GAP; while (ts > 16 && text_w(title, ts) > WIN_W - 60 - at) ts--;
-  left_at(TITLE_X, HEAD_Y, 48, title_size + MARK_UP, 0xFBF5E0, 0xD0B271, title_mark); left_at(at, HEAD_Y, 48, ts, 0xFBF5E0, 0xD0B271, title);
+  left_at(TITLE_X, HEAD_Y, 48, title_size + MARK_UP, 0xFBF5E0, 0xD0B271, title_mark, WIN_W - 60); left_at(at, HEAD_Y, 48, ts, 0xFBF5E0, 0xD0B271, title, WIN_W - 60);
   for (int i = 0; i < ROWS * 2; i++) {
-    int x = NAME_X + (i & 1) * PITCH, y = LIST_Y + i / 2 * LIST_GAP, n = page * ROWS + i / 2;
-    if (trio[i].a[0]) put_cell(x, y, i & 1 ? WIN_W - 60 : x + PITCH - (trio[i + 1].tag[0] || trio[i + 1].camp[0][0] || trio[i + 1].camp[1][0] ? TAG_W : 8), &trio[i], w);
-    else if (is_head[i]) line_at(HEAD_X, y, WIN_W - 60 - HEAD_X, 50, head_size, C_WHITE, 0xE3D6B4, text[i])->align = 3;
-    else if (text[i][0]) line_at(60, y, WIN_W - 120, 50, body_size, C_WHITE, C_WHITE, text[i]);
+    int y = LIST_Y + i / 2 * LIST_GAP, n = page * ROWS + i / 2;
+    if (trio[i].a[0]) put_cell(cell_x(i), y, cell_end(i), &trio[i], w, size);
+    else if (is_head[i]) line_at(HEAD_X, y, WIN_W - 60 - HEAD_X, 50, one_line(text[i], head_size, WIN_W - 60 - HEAD_X), C_WHITE, 0xE3D6B4, text[i])->align = 3;
+    else if (text[i][0]) line_at(60, y, WIN_W - 120, 50, one_line(text[i], body_size, WIN_W - 120), C_WHITE, C_WHITE, text[i]);
     else if (!(i & 1) && i && i < ROWS * 2 - 2 && n + 1 < nrow && rows[n].head == ROW_NONE && rows[n + 1].head >= 0) scroll_line(y + 25);
   }
   for (int i = 0; i < BUTTONS; i++) {
@@ -2890,7 +2952,7 @@ static void put_friends(int x, int y, int room_, int tight, const Person *p) {
   else for (int i = 0; i <= two; i++) if (line[i][0]) word(x, y + i * 25, room_ + 30, two ? 25 : 50, size, 0xCFC8BA, 0xCFC8BA, L"%ls", line[i])->align = 3;
   if (o.n) word(x + o.x, y + o.row * 25, room_ + 30 - o.x, two ? 25 : 50, size - 1, 0xBDA673, 0xBDA673, L"외 %d명", o.n)->align = 3;  // 이름과 헷갈리지 않게 1 작고 금빛으로
 }
-#define PEACE_W 158  // '혐오 지우기' 단추의 폭
+#define PEACE_W (158 + WIDER(130))  // '혐오 지우기' 단추의 폭
 static void page_cards(void) {  // card_view 1 친애 맺기, 2 혐오 지우기. 모양은 같고 줄에 놓을 쌍과 글만 다름
   static Cell c[ROWS]; wchar_t *t = part_word[nwords++], num[24], line[2][100]; const int foes_ = card_view == 2, n = foes_ ? nfoe : ncard < 0 ? 0 : ncard; const wchar_t *mark = foes_ ? L"[ 혐오 지우기 ]" : L"[ 인 연 첩 ]";
   struct { const Person *who[2]; const wchar_t *stop; int miss; } r[ROWS];
@@ -2901,7 +2963,7 @@ static void page_cards(void) {  // card_view 1 친애 맺기, 2 혐오 지우기
   if (card_told[0]) _snwprintf(t, 99, L"%ls   남은 장 %ls", card_told, num); else _snwprintf(t, 99, L"남은 장 %ls", num);
   t[99] = 0; int ts = title_size, mw = text_w(mark, ts + MARK_UP) + MARK_GAP; while (ts > 16 && mw + text_w(t, ts) > WIN_W - 120) ts--;
   int tx = (WIN_W - mw - text_w(t, ts)) / 2;
-  left_at(tx, HEAD_Y, 48, title_size + MARK_UP, 0xFBF5E0, 0xD0B271, mark); left_at(tx + mw, HEAD_Y, 48, ts, 0xFBF5E0, 0xD0B271, t);
+  left_at(tx, HEAD_Y, 48, title_size + MARK_UP, 0xFBF5E0, 0xD0B271, mark, WIN_W - 60); left_at(tx + mw, HEAD_Y, 48, ts, 0xFBF5E0, 0xD0B271, t, WIN_W - 60);
   card_told[0] = 0; memset(c, 0, sizeof c);
   for (int i = 0; i < n; i++) {
     if (foes_) {
@@ -2932,13 +2994,14 @@ static void page_cards(void) {  // card_view 1 친애 맺기, 2 혐오 지우기
     }
     put_why(end + stat + gap, miss ? y - 1 : y, miss ? 30 : 50, at + mid + gap + 6, small, c[i].why);
     if (miss) line_at(end + stat + gap + 8, y + 27, 110, 22, 18, C_RED, C_RED, L"이번에 꽝")->align = 3;
-    if (stop) line_at(WIN_W - 192, y, 150, 50, small, wcscmp(stop, L"맺음") ? C_GREY : 0xECD9A6, wcscmp(stop, L"맺음") ? C_GREY : 0xECD9A6, stop);
+    if (stop) line_at(WIN_W - 192, y, 150, 50, one_line(stop, small, 150), wcscmp(stop, L"맺음") ? C_GREY : 0xECD9A6, wcscmp(stop, L"맺음") ? C_GREY : 0xECD9A6, stop);
     else if (card_held > 0 && ncard >= 0) new_btn(0, WIN_W - 174, y, 114, A_PICK + i, L"도전");
   }
-  if (!n) word(60, 280, WIN_W - 120, 50, body_size, C_WHITE, C_WHITE, foes_ ? L"우리 세력 안에는 지울 수 있는 혐오가 없습니다" : ncard ? L"이번 반기의 목록이 없습니다. 다음 1월이나 7월 발표 뒤에 나옵니다" : L"이번에는 떨어진 쌍이 없습니다");
+  const wchar_t *none = foes_ ? L"우리 세력 안에는 지울 수 있는 혐오가 없습니다" : ncard ? L"이번 반기의 목록이 없습니다. 다음 1월이나 7월 발표 뒤에 나옵니다" : L"이번에는 떨어진 쌍이 없습니다";
+  if (!n) line_at(60, 280, WIN_W - 120, 50, one_line(none, body_size, WIN_W - 120), C_WHITE, C_WHITE, none);
   const Desc *back = &desc[FIRST_BTN + A_CARD - 1], *shut = &desc[FIRST_BTN + A_CLOSE - 1]; const int turn_x = back->x - PEACE_W - 8, wide = turn_x - 75;
-  line_at(70, FOOT_Y + 9, wide, 34, 21, C_WHITE, C_WHITE, card_held < 1 ? L"남은 인연첩이 없습니다. 1월과 7월 발표 때 받습니다" : ncard < 0 ? L"인연첩은 다음 1월이나 7월 발표 뒤에 쓸 수 있습니다" : foes_ ? L"두 사람 사이의 혐오를 모두 지웁니다. 꽝이면 인연첩만 사라집니다" : L"한 장을 쓰고 바로 정해집니다. 꽝이면 인연첩만 사라집니다")->align = 3;
-  line_at(70, FOOT_Y + 45, wide, 30, 19, C_GREY, C_GREY, foes_ ? L"약소한 세력일수록 잘 지워집니다.  처형으로 생긴 원한은 못 지웁니다" : L"약소한 세력일수록 잘 맺어집니다.  (흐린 이름: 죽었거나 안 나온 친애)")->align = 3;
+  const wchar_t *how = card_held < 1 ? L"남은 인연첩이 없습니다. 1월과 7월 발표 때 받습니다" : ncard < 0 ? L"인연첩은 다음 1월이나 7월 발표 뒤에 쓸 수 있습니다" : foes_ ? L"두 사람 사이의 혐오를 모두 지웁니다. 꽝이면 인연첩만 사라집니다" : L"한 장을 쓰고 바로 정해집니다. 꽝이면 인연첩만 사라집니다", *more = foes_ ? L"약소한 세력일수록 잘 지워집니다.  처형으로 생긴 원한은 못 지웁니다" : L"약소한 세력일수록 잘 맺어집니다.  (흐린 이름: 죽었거나 안 나온 친애)";
+  line_at(70, FOOT_Y + 9, wide, 34, one_line(how, foot_size + 3, wide), C_WHITE, C_WHITE, how)->align = 3; line_at(70, FOOT_Y + 45, wide, 30, one_line(more, foot_size + 1, wide), C_GREY, C_GREY, more)->align = 3;
   new_btn(0, turn_x, BTN_Y, PEACE_W, A_PEACE, foes_ ? L"친애 맺기" : L"혐오 지우기"); new_btn(0, back->x, BTN_Y, back->w, A_CARD, L"돌아가기"); new_btn(0, shut->x, BTN_Y, shut->w, A_CLOSE, L"닫기");  // 뒤의 둘은 창을 연 단추와 같은 자리
 }
 static int open_styled(void) {
@@ -3110,7 +3173,7 @@ static DWORD WINAPI worker(LPVOID self) {
   base = (uintptr_t)GetModuleHandleW(NULL);
   IMAGE_NT_HEADERS64 *nt = (IMAGE_NT_HEADERS64 *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
   unsigned size = nt->OptionalHeader.SizeOfImage, time = nt->FileHeader.TimeDateStamp;
-  note("Sympathy 0.60 켜짐");
+  note("Sympathy 0.62 켜짐");
   load_config();
   if (time != EXP_TIME || size != EXP_SIZE) { note("게임 판본이 달라 아무것도 안 함: %X %X", time, size); return 0; }
   if (twice()) { note("이 모드가 이미 켜져 있어 아무것도 안 함: SAN14_Sympathy.dll 이 두 곳에 있는지 볼 것"); return 0; }
